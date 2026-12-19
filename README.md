@@ -1,5 +1,41 @@
 # io
 
+**A coding agent in 3.76 MB. Nine functions rewritten. All 308 upstream checks passing.**
+
+[What changed](core/src/lib.rt) · [Run it locally](#run-locally) · [Raw benchmarks](perf/) · [Review notes](REVIEW.md)
+
+## oi → io
+
+**Command matching took 74% less time** in the size-optimized builds. With both compilers set for speed, io still took **15% less** on that test. Whole agent tasks stayed close.
+
+| Isolated function · median ns per call | oi | io | io time change | Speed builds · oi → io |
+|:---|---:|---:|---:|---:|
+| Retained context budget | 26.37 | **3.26** | **−87.6%** | 2.58 → 2.36 |
+| Shell command matching | 142.36 | **36.94** | **−74.1%** | 26.40 → 22.45 |
+| Context limit | 15.05 | **4.49** | **−70.1%** | 3.60 → 4.91 |
+| Shell substitution detection | 116.46 | **70.77** | **−39.2%** | 40.21 → 57.71 |
+| Redirect detection | 69.02 | **49.44** | **−28.4%** | 32.29 → 42.91 |
+| Tool name validation | **24.46** | 25.46 | +4.1% | 16.98 → 25.89 |
+| Wildcard matching | **14.97** | 16.83 | +12.4% | 14.19 → 14.10 |
+| Token estimate | **2.12** | 2.58 | +21.6% | 1.84 → 1.89 |
+| Context fit | **3.00** | 3.86 | +28.6% | 2.61 → 2.21 |
+
+The first two timing columns use size optimization, the default for this experiment. **Five of nine functions got faster** in both runs. Compiler settings matter. The largest gain shrank from 87.6% to 8.4% in speed builds. Each sample averages 262,144 calls.
+
+## What a user waits for
+
+| Fresh process · median ms | oi | io | Zig control |
+|:---|---:|---:|---:|
+| Print version | 2.31 | 2.30 | 2.32 |
+| Read one file | 30.08 | 29.41 | 31.08 |
+| Read and edit | 28.73 | 29.16 | 30.12 |
+| Read eight files | 41.56 | 41.44 | 41.07 |
+| Eight reads with 1,000 rules configured | 41.10 | 42.86 | 42.80 |
+
+**1,800 measured launches** across three builds. Scripted responses isolate local work. No consistent end-to-end speedup emerged. The control keeps the original Zig functions and uses io’s CLI changes. [Method and raw runs](perf/README.md) · [Earlier pilot](RESULTS.md)
+
+## Inside the fork
+
 A Linux experiment built from [egoist/oi](https://github.com/egoist/oi/tree/dafb92aeaba0a3b02c55f5a70665b9835ef0c14c), MIT. Credit for the coding agent goes to egoist. The upstream instructions in UPSTREAM.md install oi.
 
 Nine functions move to [Rattle's Rust dialect](core/src/lib.rt). These validate tool names, match wildcard and command rules, detect shell substitutions and redirects, estimate tokens, and decide context limits, fit and retention. The rest of the agent still runs in Zig with its upstream dependencies. io keeps oi's environment variables, configuration, session database and some UI text. Use isolated test data. Keep the executable named `io` because the sandbox helper depends on executable-name recognition. Self-update and the upstream release workflow are disabled.
