@@ -38,7 +38,7 @@ pub const user_message_bytes = 4000;
 pub const max_files = 60;
 
 pub fn tokensOf(n_bytes: usize) i64 {
-    return @intCast((n_bytes + 3) / 4);
+    return io_tokens(n_bytes);
 }
 
 // ---- estimating ----------------------------------------------------------------
@@ -125,21 +125,14 @@ pub fn anchored(a: Allocator, path: []const Event) ?i64 {
 /// hold the response, and estimates can run short, so the point sits at
 /// 85% of what remains after reserving output.
 pub fn limit(k: *const Kernel, m: catalog.Model) i64 {
-    var n = k.cfg.compact_threshold;
-    if (m.context_window > 0) {
-        const window: i64 = m.context_window;
-        const out: i64 = llm.outputLimit(k, m, 0);
-        // at least 8k for output, but never more than a quarter of a small window
-        const reserve = @min(@max(out, 8192), @divTrunc(window, 4));
-        n = @min(n, @divTrunc((window - reserve) * 85, 100));
-    }
-    return @max(n, 1);
+    const out: i64 = if (m.context_window > 0) llm.outputLimit(k, m, 0) else 0;
+    return io_limit(k.cfg.compact_threshold, m.context_window, out);
 }
 
 /// True when a request of `tokens` input plus `output` fits the window
 /// (always, when the window is unknown).
 pub fn fits(m: catalog.Model, tokens: i64, output: i64) bool {
-    return m.context_window == 0 or tokens + output <= m.context_window;
+    return io_fits(m.context_window, tokens, output);
 }
 
 // ---- what a compaction keeps ------------------------------------------------------
@@ -216,7 +209,7 @@ pub fn chooseCut(a: Allocator, path: []const Event, start: usize, budget: i64) u
 /// How much a compaction keeps verbatim: a slice of the compaction point,
 /// and never more than a quarter of the context it replaces.
 pub fn keepBudget(lim: i64, estimate: i64) i64 {
-    return @max(0, @min(keep_tokens, @min(@divTrunc(lim, 8), @divTrunc(estimate, 4))));
+    return io_keep(lim, estimate);
 }
 
 // ---- what a compaction carries forward ---------------------------------------------
@@ -497,3 +490,11 @@ test transcript {
     try std.testing.expect(std.mem.find(u8, t, "message 0 ") == null);
     try std.testing.expect(tokensOf(t.len) <= 2100);
 }
+
+extern fn io_tokens(usize) i64;
+
+extern fn io_limit(i64, i64, i64) i64;
+
+extern fn io_fits(i64, i64, i64) bool;
+
+extern fn io_keep(i64, i64) i64;

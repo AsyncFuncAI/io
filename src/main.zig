@@ -20,36 +20,36 @@ const Md = @import("cli/markdown.zig");
 const osc = @import("cli/osc.zig");
 
 const usage =
-    \\oi — a single-binary coding agent harness (Zig kernel + quickjs-ng plane)
+    \\io — a single-binary coding agent harness (Zig kernel + quickjs-ng plane)
     \\
     \\usage:
-    \\  oi [flags]                      interactive session (full-screen terminal UI)
-    \\  oi [flags] -p "prompt"          one-shot: run a turn, print the answer, exit
-    \\  oi [flags] --prompt-file <path> one-shot: read the prompt from a file (or - for stdin)
+    \\  io [flags]                      interactive session (full-screen terminal UI)
+    \\  io [flags] -p "prompt"          one-shot: run a turn, print the answer, exit
+    \\  io [flags] --prompt-file <path> one-shot: read the prompt from a file (or - for stdin)
     \\        [--output-format text|json|stream-json] [--file file ...] [--image file ...]
-    \\  oi sessions                     list recent sessions
-    \\  oi log [session]                show a session's event tree (● on head path, ◉ head)
-    \\  oi rewind <event> [-s session] [--no-files] [--force]
+    \\  io sessions                     list recent sessions
+    \\  io log [session]                show a session's event tree (● on head path, ◉ head)
+    \\  io rewind <event> [-s session] [--no-files] [--force]
     \\                                  move the head to an earlier event and restore the files
-    \\                                  oi wrote since (next turn branches)
-    \\  oi checkpoint export <session> [file]
-    \\  oi checkpoint import <file>     restore a session exported elsewhere
-    \\  oi replay <session> [--plugin a.js ...] [--vs b.js ...] [--deep]
+    \\                                  io wrote since (next turn branches)
+    \\  io checkpoint export <session> [file]
+    \\  io checkpoint import <file>     restore a session exported elsewhere
+    \\  io replay <session> [--plugin a.js ...] [--vs b.js ...] [--deep]
     \\                                  re-run a recorded session against other plugins
-    \\  oi rpc                          JSON-RPC 2.0 (ACP) agent over stdio
-    \\  oi serve [--port N] [--web]     local HTTP daemon (OpenAPI 3.1 + SSE); --web adds the web UI
+    \\  io rpc                          JSON-RPC 2.0 (ACP) agent over stdio
+    \\  io serve [--port N] [--web]     local HTTP daemon (OpenAPI 3.1 + SSE); --web adds the web UI
     \\           [--token] [--host [IP]] [--allow-host NAME]
     \\                                  --token: require a token on this machine too; --host: listen on
     \\                                  the network and Tailscale too (always needs the token)
-    \\  oi secret set <name>            store a secret in the OS keychain (reads stdin)
-    \\  oi mcp list|login|logout [server]
+    \\  io secret set <name>            store a secret in the OS keychain (reads stdin)
+    \\  io mcp list|login|logout [server]
     \\                                  MCP servers and their status; OAuth login for HTTP servers
-    \\  oi login [codex|grok]           sign in with a ChatGPT or SuperGrok subscription
-    \\  oi logout <codex|grok>          sign out of a subscription
-    \\  oi usage [codex] [--json]       a subscription's usage limits
-    \\  oi models [query] [--refresh]   list models (built-in + oi's catalog); --refresh re-downloads
-    \\  oi doctor                       report sandbox, runtime and config status
-    \\  oi update [--check]             install the latest release (also automatic, daily)
+    \\  io login [codex|grok]           sign in with a ChatGPT or SuperGrok subscription
+    \\  io logout <codex|grok>          sign out of a subscription
+    \\  io usage [codex] [--json]       a subscription's usage limits
+    \\  io models [query] [--refresh]   list models (built-in + io's catalog); --refresh re-downloads
+    \\  io doctor                       report sandbox, runtime and config status
+    \\  io update [--check]             disabled in this experiment
     \\
     \\flags:
     \\  -s, --session <id>   resume a session          -c, --continue   resume the latest session
@@ -86,7 +86,7 @@ pub fn main(init: std.process.Init) !u8 {
         return oi.sandbox.main(arena, init.io, args[2..]);
     }
     if (args.len > 1 and std.mem.eql(u8, args[1], "__update")) {
-        return update.main(arena, init.io, init.environ_map, args[2..]);
+        return 2;
     }
     term.consoleInit();
     oi.platform.ignoreSigpipe();
@@ -300,7 +300,7 @@ fn run(init: std.process.Init, arena: Allocator, argv: []const []const u8, resum
         }
         if (std.mem.eql(u8, args[0], "-v") or std.mem.eql(u8, args[0], "--version")) {
             var buf: [64]u8 = undefined;
-            try writeStdout(io, try std.fmt.bufPrint(&buf, "oi {s}\n", .{oi.version}));
+            try writeStdout(io, try std.fmt.bufPrint(&buf, "io {s}\n", .{oi.version}));
             return 0;
         }
     }
@@ -323,7 +323,7 @@ fn run(init: std.process.Init, arena: Allocator, argv: []const []const u8, resum
     }
     if (cli.version) {
         var buf: [64]u8 = undefined;
-        try writeStdout(io, try std.fmt.bufPrint(&buf, "oi {s}\n", .{oi.version}));
+        try writeStdout(io, try std.fmt.bufPrint(&buf, "io {s}\n", .{oi.version}));
         return 0;
     }
     if (cli.prompt_file) |path| {
@@ -335,8 +335,7 @@ fn run(init: std.process.Init, arena: Allocator, argv: []const []const u8, resum
 
     const eql = std.mem.eql;
     if (eql(u8, cli.cmd, "secret")) return commands.secret(arena, io, cli.rest.items);
-    update.cleanup(arena, io);
-    if (eql(u8, cli.cmd, "update")) return update.command(arena, io, env, cli.rest.items);
+    if (eql(u8, cli.cmd, "update")) return fail("Updates are disabled in io", .{});
 
     const store_only = eql(u8, cli.cmd, "sessions") or eql(u8, cli.cmd, "log") or eql(u8, cli.cmd, "rewind") or eql(u8, cli.cmd, "checkpoint");
     const light_cmd = store_only or eql(u8, cli.cmd, "mcp") or eql(u8, cli.cmd, "login") or eql(u8, cli.cmd, "logout") or eql(u8, cli.cmd, "usage");
@@ -472,7 +471,6 @@ fn run(init: std.process.Init, arena: Allocator, argv: []const []const u8, resum
         return if (std.mem.eql(u8, res.stop_reason, "cancelled")) 130 else 0;
     }
 
-    update.inBackground(arena, io, env, &k.cfg);
     k.refreshCatalogInBackground();
     var session: repl.Session = .{ .k = k };
     defer session.deinit();
@@ -487,7 +485,6 @@ fn run(init: std.process.Init, arena: Allocator, argv: []const []const u8, resum
             code = c;
         } else code = try lineLoop(k, arena, &line, &session);
     } else code = try lineLoop(k, arena, &line, &session);
-    update.report(arena, io, &k.cfg);
     return code;
 }
 

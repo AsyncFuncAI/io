@@ -66,9 +66,7 @@ pub fn parse(effect: Effect, text_in: []const u8) error{Invalid}!Rule {
 }
 
 fn validTool(t: []const u8) bool {
-    if (t.len == 0) return false;
-    for (t) |c| if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '-' or c == '*')) return false;
-    return true;
+    return io_valid(t.ptr, t.len);
 }
 
 /// The rule list (config rules first, then the ones added this session).
@@ -233,66 +231,11 @@ fn shellAllowed(s: *const Set, a: Allocator, call: Call, f: Set.Filter) Allocato
 /// `*` matches any run of characters; "X *" also matches "X" itself.
 /// Legacy "X:*" means the same as "X *".
 pub fn commandMatches(spec_in: []const u8, cmd_in: []const u8) bool {
-    const cmd = util.trimSpace(cmd_in);
-    var spec = util.trimSpace(spec_in);
-    if (std.mem.endsWith(u8, spec, ":*")) spec = spec[0 .. spec.len - 2];
-    if (std.mem.endsWith(u8, spec, " *")) {
-        const prefix = util.trimSpace(spec[0 .. spec.len - 2]);
-        if (std.mem.eql(u8, cmd, prefix)) return true;
-        if (std.mem.endsWith(u8, spec_in, ":*")) {
-            return std.mem.startsWith(u8, cmd, prefix) and (cmd.len == prefix.len or cmd[prefix.len] == ' ');
-        }
-    } else if (std.mem.endsWith(u8, spec_in, ":*")) {
-        return std.mem.eql(u8, cmd, spec) or (std.mem.startsWith(u8, cmd, spec) and cmd[spec.len] == ' ');
-    }
-    return wildcard(spec, cmd);
-}
-
-/// `*` matches anything (including spaces and slashes). Iterative O(n*m) worst-case, O(n+m) typical, O(1) stack.
-fn wildcard(p: []const u8, s: []const u8) bool {
-    var pi: usize = 0;
-    var si: usize = 0;
-    var star_pi: ?usize = null;
-    var star_si: usize = 0;
-    while (si < s.len) {
-        if (pi < p.len and p[pi] == '*') {
-            while (pi < p.len and p[pi] == '*') pi += 1;
-            star_pi = pi;
-            star_si = si;
-        } else if (pi < p.len and p[pi] == s[si]) {
-            pi += 1;
-            si += 1;
-        } else if (star_pi) |sp| {
-            star_si += 1;
-            si = star_si;
-            pi = sp;
-        } else {
-            return false;
-        }
-    }
-    while (pi < p.len and p[pi] == '*') pi += 1;
-    return pi == p.len;
+    return io_command(spec_in.ptr, spec_in.len, cmd_in.ptr, cmd_in.len);
 }
 
 fn hasSubstitution(cmd: []const u8) bool {
-    var quote: u8 = 0;
-    var i: usize = 0;
-    while (i < cmd.len) : (i += 1) {
-        const c = cmd[i];
-        if (quote == '\'') {
-            if (c == '\'') quote = 0;
-            continue;
-        }
-        if (c == '\\') {
-            i += 1;
-            continue;
-        }
-        if (c == '\'' and quote == 0) quote = '\'' else if (c == '"') quote = if (quote == '"') 0 else '"';
-        if (c == '`') return true;
-        if (c == '$' and i + 1 < cmd.len and cmd[i + 1] == '(') return true;
-        if ((c == '<' or c == '>') and i + 1 < cmd.len and cmd[i + 1] == '(' and quote == 0) return true;
-    }
-    return false;
+    return io_substitution(cmd.ptr, cmd.len);
 }
 
 /// The simple commands of a command line, split on && || ; | & and
@@ -456,37 +399,7 @@ fn runsAnything(prefix: []const u8) bool {
 /// True when a simple command writes to a file with `>` / `>>` (outside
 /// quotes). `2>&1`, `>&2` and `>/dev/null` do not count.
 pub fn hasFileRedirect(part: []const u8) bool {
-    var quote: u8 = 0;
-    var i: usize = 0;
-    while (i < part.len) : (i += 1) {
-        const c = part[i];
-        if (quote != 0) {
-            if (c == quote) quote = 0 else if (c == '\\' and quote == '"') i += 1;
-            continue;
-        }
-        if (c == '\\') {
-            i += 1;
-            continue;
-        }
-        if (c == '\'' or c == '"') {
-            quote = c;
-            continue;
-        }
-        if (c != '>') continue;
-        var j = i + 1;
-        if (j < part.len and (part[j] == '>' or part[j] == '|')) j += 1;
-        while (j < part.len and (part[j] == ' ' or part[j] == '\t')) j += 1;
-        if (j < part.len and part[j] == '&') {
-            i = j;
-            continue;
-        }
-        if (std.mem.startsWith(u8, part[j..], "/dev/null")) {
-            i = j;
-            continue;
-        }
-        return true;
-    }
-    return false;
+    return io_redirect(part.ptr, part.len);
 }
 
 /// A rule with a relative path pattern made absolute against `cwd`
@@ -611,3 +524,11 @@ test suggest {
     try std.testing.expectEqualStrings("edit(/w/src/**)", try absolutize(a, "edit(src/**)", "/w"));
     try std.testing.expectEqualStrings("bash(ls *)", try absolutize(a, "bash(ls *)", "/w"));
 }
+
+extern fn io_valid([*]const u8, usize) bool;
+
+extern fn io_command([*]const u8, usize, [*]const u8, usize) bool;
+
+extern fn io_substitution([*]const u8, usize) bool;
+
+extern fn io_redirect([*]const u8, usize) bool;

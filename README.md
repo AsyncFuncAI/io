@@ -1,66 +1,39 @@
-<img src="assets/icon.svg" width="64" height="64" alt="oi">
+# io
 
-A coding agent in one native binary. It works with any model, reviews risky actions before they run, and can rewind any change, files included.
+A Linux experiment built from [egoist/oi](https://github.com/egoist/oi/tree/dafb92aeaba0a3b02c55f5a70665b9835ef0c14c), MIT. Credit for the coding agent goes to egoist. The upstream instructions in UPSTREAM.md install oi.
 
-## Install
+Nine functions move to [Rattle's Rust dialect](core/src/lib.rt). These validate tool names, match wildcard and command rules, detect shell substitutions and redirects, estimate tokens, and decide context limits, fit and retention. The rest of the agent still runs in Zig with its upstream dependencies. io keeps oi's environment variables, configuration, session database and some UI text. Use isolated test data. Keep the executable named `io` because the sandbox helper depends on executable-name recognition. Self-update and the upstream release workflow are disabled.
 
-```sh
-curl -fsSL https://oi.egoist.dev/install.sh | sh
-```
+## Run locally
 
-On Windows:
-
-```powershell
-irm https://oi.egoist.dev/install.ps1 | iex
-```
-
-Or with [mise](https://mise.jdx.dev):
+Use Linux x86-64, Zig 0.17.1, rustc, make, Git and Python 3. Use a fresh checkout. Build for the host only.
 
 ```sh
-mise use -g github:egoist/oi
+make
+./zig-out/bin/io --version
+bash check.sh zig-out/bin/io
 ```
 
-The binary is checksum-verified and updates itself daily (`oi update` to update now).
+The Makefile removes the dialect marker and contract lines before compiling shared bodies with rustc. A small Rust bridge lends Zig byte slices to the core for the duration of a call. The native build has no formal assurance. Treat this as a test binary.
 
-## Quick start
+## Reproduce the comparison
+
+Run from the root of this checkout. The baseline location is relative to that directory.
 
 ```sh
-oi                              # terminal UI; run /provider to add an API key
-oi login codex                  # or sign in with a ChatGPT (or Grok) subscription
-oi -p "fix the failing test"    # one-shot; answer on stdout
-oi -c                           # continue the latest session in this directory
-oi -m openai/gpt-6.2-sol        # any provider/model
-oi serve --web                  # web UI and HTTP API on 127.0.0.1:4096 (--host: also on your network and tailnet)
+mkdir -p ../look
+git worktree add --detach ../look/oi dafb92aeaba0a3b02c55f5a70665b9835ef0c14c
+(cd ../look/oi && zig build -Doptimize=small)
+make
+bash control.sh
+python3 compare.py
+bash check.sh ../look/oi/zig-out/bin/oi
+bash check.sh zig-out/bin/io
+python3 bench.py
 ```
 
-## Features
+compare.py compiles original function bodies with minimal stand-ins for context fields and output limit. It compares nine pairs on fixed-seed inputs. bench.py randomizes execution order in pairs and uses a scripted local model. Raw timings go under build/. See [results](RESULTS.md).
 
-- **Any model.** Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama, LM Studio, and every provider on [models.dev](https://models.dev). Switch mid-session.
-- **Subscriptions.** Sign in with a ChatGPT or Grok plan (`oi login codex`, `oi login grok`) instead of an API key.
-- **Optional sandbox.** With `--sandbox on`, commands run under Landlock (Linux) or Seatbelt (macOS): writes stay in the workspace unless a command names another directory, which is approved like any write there.
-- **Approvals.** File changes show their diff first; permission rules allow, ask or deny ahead of time.
-- **Rewind.** Move back to any point in a session and the files follow. The next prompt starts a new branch.
-- **Sub-agents.** Delegate tasks to agents that run in parallel, in the background, or in their own git worktree.
-- **Extensible.** MCP servers, skills, custom commands, hooks and JavaScript plugins.
-- **Embeddable.** ACP over stdio for editors, a local HTTP API with a web UI, and a C library.
+## Rattle verification target
 
-## Documentation
-
-- [Getting started](docs/getting-started.md): install, the terminal UI, scripting
-- [Configuration](docs/configuration.md) · [Providers](docs/providers.md) · [Permissions](docs/permissions.md)
-- [Prompts, commands and skills](docs/prompts.md) · [Tools](docs/tools.md) · [Rewind](docs/rewind.md)
-- [Sub-agents](docs/subagents.md) · [Codemode](docs/codemode.md) · [MCP](docs/mcp.md) · [Hooks](docs/hooks.md) · [Plugins](docs/plugins.md)
-- [Integrations](docs/integrations.md): ACP, HTTP, web UI, C ABI
-- [Security model](docs/security.md) · [Architecture](docs/architecture.md) · [Platforms and limitations](docs/platforms.md)
-- [Development](docs/development.md): building, testing, releases · [Design](DESIGN.md)
-
-## Build
-
-```sh
-zig build -Doptimize=small      # needs only Zig 0.17.1 (mise install)
-bun install && bun run build:web # optional: the web UI, embedded by the next zig build
-```
-
-## License
-
-MIT © [egoist](https://github.com/egoist)
+Use [Anthropic's bootstrap guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md) with the checkout at ../look/rattle. From core run `bazel build //:iocore`. The bound on retained context is a proposed contract. The Rattle compiler and proof checker have not been run. Even a successful core proof would exclude the bridge and host.

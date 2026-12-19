@@ -46,6 +46,7 @@ pub fn build(b: *std.Build) void {
     oi.addOptions("build_options", options);
     oi.addAnonymousImport("web_ui", .{ .root_source_file = b.path(if (web_built) "web/dist/index.html.gz" else "src/web_placeholder.html") });
     oi.linkLibrary(cdeps);
+    oi.addObjectFile(b.path("build/libio.a"));
 
     // ./zig-out/bin/oi
     const exe_mod = b.createModule(.{
@@ -56,7 +57,7 @@ pub fn build(b: *std.Build) void {
         .strip = strip,
     });
     exe_mod.addImport("oi", oi);
-    const exe = b.addExecutable(.{ .name = "oi", .root_module = exe_mod });
+    const exe = b.addExecutable(.{ .name = "io", .root_module = exe_mod });
     b.installArtifact(exe);
 
     const run = b.addRunArtifact(exe);

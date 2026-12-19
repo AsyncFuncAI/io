@@ -530,7 +530,7 @@ pub fn close(k: *Kernel) void {
 /// liboi must not be re-executed with it.
 pub fn isOiBinary(path: []const u8) bool {
     const base = util.basename(path);
-    return std.mem.eql(u8, base, "oi") or std.mem.startsWith(u8, base, "oi-") or std.mem.startsWith(u8, base, "oi.");
+    return std.mem.eql(u8, base, "io") or std.mem.eql(u8, base, "oi") or std.mem.startsWith(u8, base, "oi-") or std.mem.startsWith(u8, base, "oi.");
 }
 
 /// Merges oi's cached catalog again, then re-applies the layers above it:

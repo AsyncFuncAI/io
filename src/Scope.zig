@@ -239,28 +239,7 @@ pub fn allows(s: *const Scope, name: []const u8) bool {
 
 /// `*` matches any run of characters; everything else is literal. Iterative O(1) stack.
 pub fn globMatch(pat: []const u8, name: []const u8) bool {
-    var pi: usize = 0;
-    var si: usize = 0;
-    var star_pi: ?usize = null;
-    var star_si: usize = 0;
-    while (si < name.len) {
-        if (pi < pat.len and pat[pi] == '*') {
-            while (pi < pat.len and pat[pi] == '*') pi += 1;
-            star_pi = pi;
-            star_si = si;
-        } else if (pi < pat.len and pat[pi] == name[si]) {
-            pi += 1;
-            si += 1;
-        } else if (star_pi) |sp| {
-            star_si += 1;
-            si = star_si;
-            pi = sp;
-        } else {
-            return false;
-        }
-    }
-    while (pi < pat.len and pat[pi] == '*') pi += 1;
-    return pi == pat.len;
+    return io_wildcard(pat.ptr, pat.len, name.ptr, name.len);
 }
 
 pub fn network(s: *const Scope) bool {
@@ -330,3 +309,5 @@ test globMatch {
     try std.testing.expect(stricter(.auto, .read_only) == .read_only);
     try std.testing.expect(stricter(.ask, .auto) == .ask);
 }
+
+extern fn io_wildcard([*]const u8, usize, [*]const u8, usize) bool;
