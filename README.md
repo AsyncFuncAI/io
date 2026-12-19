@@ -6,23 +6,9 @@
 
 ## oi → io
 
-**Command matching took 74% less time** in the size-optimized builds. With both compilers set for speed, io still took **15% less** on that test. Whole agent tasks stayed close.
+**No consistent whole-agent speedup across 1,800 launches.** Two functions took less time in both compiler profiles. In speed builds, shell command matching took **15.0% less time** and calculating how much context to keep took **8.4% less**.
 
-| Isolated function · median ns per call | oi | io | io time change | Speed builds · oi → io |
-|:---|---:|---:|---:|---:|
-| Retained context budget | 26.37 | **3.26** | **−87.6%** | 2.58 → 2.36 |
-| Shell command matching | 142.36 | **36.94** | **−74.1%** | 26.40 → 22.45 |
-| Context limit | 15.05 | **4.49** | **−70.1%** | 3.60 → 4.91 |
-| Shell substitution detection | 116.46 | **70.77** | **−39.2%** | 40.21 → 57.71 |
-| Redirect detection | 69.02 | **49.44** | **−28.4%** | 32.29 → 42.91 |
-| Tool name validation | **24.46** | 25.46 | +4.1% | 16.98 → 25.89 |
-| Wildcard matching | **14.97** | 16.83 | +12.4% | 14.19 → 14.10 |
-| Token estimate | **2.12** | 2.58 | +21.6% | 1.84 → 1.89 |
-| Context fit | **3.00** | 3.86 | +28.6% | 2.61 → 2.21 |
-
-The first two timing columns use size optimization, the default for this experiment. **Five of nine functions got faster** in both runs. Compiler settings matter. The largest gain shrank from 87.6% to 8.4% in speed builds. Each sample averages 262,144 calls.
-
-## What a user waits for
+### Local agent tasks
 
 | Fresh process · median ms | oi | io | Zig control |
 |:---|---:|---:|---:|
@@ -32,7 +18,27 @@ The first two timing columns use size optimization, the default for this experim
 | Read eight files | 41.56 | 41.44 | 41.07 |
 | Eight reads with 1,000 rules configured | 41.10 | 42.86 | 42.80 |
 
-**1,800 measured launches** across three builds. Scripted responses isolate local work. No consistent end-to-end speedup emerged. The control keeps the original Zig functions and uses io’s CLI changes. [Method and raw runs](perf/README.md) · [Earlier pilot](RESULTS.md)
+Each median covers 120 launches with a fresh database and scripted model replies. These binaries use size optimization. The single-read advantage disappeared on the second CPU core. The control keeps the original Zig functions and uses io’s CLI changes. [Method and raw runs](perf/README.md) · [Earlier pilot](RESULTS.md)
+
+### Inside the nine rewritten functions
+
+io had lower median times on **4 of 9** functions in speed builds and **5 of 9** in size builds. The table shows nanoseconds per call. Negative changes favor io.
+
+| Function | Speed · oi | Speed · io | Change | Size · oi | Size · io | Change |
+|:---|---:|---:|---:|---:|---:|---:|
+| Shell command matching | 26.40 | 22.45 | -15.0% | 142.36 | 36.94 | -74.1% |
+| Shell substitution detection | 40.21 | 57.71 | +43.5% | 116.46 | 70.77 | -39.2% |
+| Redirect detection | 32.29 | 42.91 | +32.9% | 69.02 | 49.44 | -28.4% |
+| Tool name validation | 16.98 | 25.89 | +52.4% | 24.46 | 25.46 | +4.1% |
+| Wildcard matching | 14.19 | 14.10 | -0.7% | 14.97 | 16.83 | +12.4% |
+| Token estimate | 1.84 | 1.89 | +2.5% | 2.12 | 2.57 | +21.6% |
+| Context fit | 2.61 | 2.21 | -15.2% | 3.00 | 3.86 | +28.6% |
+| Context limit | 3.59 | 4.91 | +36.6% | 15.04 | 4.49 | -70.1% |
+| Retained context budget | 2.58 | 2.36 | -8.4% | 26.37 | 3.26 | -87.6% |
+
+Speed compares Zig `-O fast` with rustc `opt-level=3` over 60 batches. Size compares Zig `ReleaseSmall` with rustc `opt-level=s` over 120 batches. Each batch averages 262,144 indirect calls, which prevent inlining. The results include compiler and call overhead. The 87.6% reduction for retained context in size builds shrank to 8.4% in speed builds.
+
+The shared source uses Rattle’s Rust dialect. Both profiles use rustc to compile it. These measurements do not establish Rattle compiler performance.
 
 ## Inside the fork
 
